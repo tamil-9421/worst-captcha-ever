@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Security Verification</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .captcha-container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 30px;
+            max-width: 400px;
+            width: 100%;
+            position: relative;
+        }
+
+        .captcha-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .captcha-logo {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 8px;
+            margin-right: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 20px;
+        }
+
+        .captcha-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .captcha-subtitle {
+            font-size: 12px;
+            color: #666;
+            margin-top: 2px;
+        }
+
+        .captcha-prompt {
+            font-size: 14px;
+            color: #444;
+            margin-bottom: 20px;
+            line-height: 1.5;
+            font-style: italic;
+        }
+
+        .image-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .grid-cell {
+            aspect-ratio: 1;
+            border: 3px solid #e0e0e0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+            overflow: hidden;
+            background: #fafafa;
+        }
+
+        .grid-cell:hover {
+            border-color: #667eea;
+            transform: scale(1.02);
+        }
+
+        .grid-cell.selected {
+            border-color: #667eea;
+            background: #f0f4ff;
+        }
+
+        .grid-cell.selected::after {
+            content: '✓';
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: #667eea;
+            color: white;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        /* Abstract shapes */
+        .shape {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .shape-circle {
+            width: 60%;
+            height: 60%;
+            border-radius: 50%;
+        }
+
+        .shape-square {
+            width: 50%;
+            height: 50%;
+        }
+
+        .shape-triangle {
+            width: 0;
+            height: 0;
+            border-left: 30px solid transparent;
+            border-right: 30px solid transparent;
+            border-bottom: 52px solid;
+        }
+
+        .shape-diamond {
+            width: 40px;
+            height: 40px;
+            transform: rotate(45deg);
+        }
+
+        .shape-blob {
+            width: 60%;
+            height: 60%;
+            border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%;
+        }
+
+        .shape-ring {
+            width: 50%;
+            height: 50%;
+            border-radius: 50%;
+            border: 8px solid;
+            background: transparent !important;
+        }
+
+        .shape-cross {
+            width: 40px;
+            height: 40px;
+            position: relative;
+        }
+
+        .shape-cross::before,
+        .shape-cross::after {
+            content: '';
+            position: absolute;
+            background: inherit;
+        }
+
+        .shape-cross::before {
+            width: 100%;
+            height: 30%;
+            top: 35%;
+            left: 0;
+        }
+
+        .shape-cross::after {
+            width: 30%;
+            height: 100%;
+            top: 0;
+            left: 35%;
+        }
+
+        .verify-button {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .verify-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        .verify-button:active {
+            transform: translateY(0);
+        }
+
+        /* Modal styles */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            max-width: 500px;
+            width: 100%;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            animation: modalSlideIn 0.3s ease;
+        }
+
+        @keyframes modalSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-50px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-avatar {
+            width: 50px;
+            height: 50px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 50%;
+            margin-right: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 24px;
+        }
+
+        .modal-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .modal-subtitle {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .modal-message {
+            font-size: 14px;
+            color: #444;
+            line-height: 1.6;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+
+        .defense-textarea {
+            width: 100%;
+            min-height: 120px;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 14px;
+            resize: vertical;
+            margin-bottom: 10px;
+            transition: border-color 0.3s ease;
+        }
+
+        .defense-textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .char-counter {
+            font-size: 12px;
+            color: #666;
+            text-align: right;
+            margin-bottom: 15px;
+        }
+
+        .char-counter.warning {
+            color: #ff9800;
+        }
+
+        .char-counter.error {
+            color: #f44336;
+        }
+
+        .modal-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .modal-button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .modal-button.primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .modal-button.primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .modal-button.secondary {
+            background: #f0f0f0;
+            color: #666;
+        }
+
+        .modal-button.secondary:hover {
+            background: #e0e0e0;
+        }
+
+        /* Loading spinner */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255, 255, 255, 0.95);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            flex-direction: column;
+        }
+
+        .loading-overlay.active {
+            display: flex;
+        }
+
+        .spinner {
+            width: 60px;
+            height: 60px;
+            border: 4px solid #f0f0f0;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            font-size: 16px;
+            color: #666;
+            font-weight: 500;
+        }
+
+        /* Error message */
+        .error-message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #f44336;
+            color: white;
+            padding: 30px 40px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(244, 67, 54, 0.4);
+            z-index: 3000;
+            display: none;
+            max-width: 500px;
+            text-align: center;
+            animation: errorSlideIn 0.3s ease;
+        }
+
+        .error-message.active {
+            display: block;
+        }
+
+        @keyframes errorSlideIn {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.8);
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%) scale(1);
+            }
+        }
+
+        .error-title {
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .error-text {
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        /* Screen shake animation */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-10px); }
+            20%, 40%, 60%, 80% { transform: translateX(10px); }
+        }
+
+        .shake {
+            animation: shake 0.5s ease-in-out;
+        }
+
+        /* Footer */
+        .captcha-footer {
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 2px solid #f0f0f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: #999;
+        }
+
+        .captcha-footer a {
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        .captcha-footer a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="captcha-container" id="captchaContainer">
+        <div class="captcha-header">
+            <div class="captcha-logo">Ψ</div>
+            <div>
+                <div class="captcha-title">Security Verification</div>
+                <div class="captcha-subtitle">Philosophical Authentication Required</div>
+            </div>
+        </div>
+
+        <div class="captcha-prompt">
+            Select all images that embody the concept of 'Ennui' and 'Existential Dread'.
+        </div>
+
+        <div class="image-grid" id="imageGrid">
+            <!-- Grid cells will be generated by JavaScript -->
+        </div>
+
+        <button class="verify-button" id="verifyButton">Verify</button>
+
+        <div class="captcha-footer">
+            <span>Privacy Policy</span>
+            <span>Terms of Service</span>
+            <a href="#">Help</a>
+        </div>
+    </div>
+
+    <!-- Modal for philosophical challenge -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-avatar">🤔</div>
+                <div>
+                    <div class="modal-title">Philosophical Review</div>
+                    <div class="modal-subtitle">AI-Powered Existential Analysis</div>
+                </div>
+            </div>
+            
+            <div class="modal-message" id="modalMessage">
+                Interesting choice. Image 4 is clearly a representation of Post-Modern Joy, not Ennui. Defend your selection in exactly 50 words.
+            </div>
+
+            <textarea 
+                class="defense-textarea" 
+                id="defenseTextarea" 
+                placeholder="Type your philosophical defense here..."
+                maxlength="300"
+            ></textarea>
+            
+            <div class="char-counter" id="charCounter">0 / 50 words</div>
+
+            <div class="modal-buttons">
+                <button class="modal-button secondary" id="cancelButton">Cancel</button>
+                <button class="modal-button primary" id="submitDefense">Submit Defense</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading overlay -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div class="loading-text">Analyzing philosophical depth...</div>
+    </div>
+
+    <!-- Error message -->
+    <div class="error-message" id="errorMessage">
+        <div class="error-title">Validation Failed</div>
+        <div class="error-text">Your philosophical argument is derivative and lacks depth. Please try again.</div>
+    </div>
+
+    <script>
+        // Color palette for abstract shapes
+        const colors = [
+            '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8',
+            '#F7DC6F', '#BB8FCE', '#85C1E9', '#F8B500', '#FF6F61',
+            '#6B5B95', '#88B04B', '#F7CAC9', '#92A8D1', '#955251'
+        ];
+
+        // Shape types
+        const shapeTypes = ['circle', 'square', 'triangle', 'diamond', 'blob', 'ring', 'cross'];
+
+        // Track selected images
+        let selectedImages = new Set();
+        let dodgeCount = 0;
+        const requiredDodges = 3;
+
+        // Generate random abstract shapes
+        function generateGrid() {
+            const grid = document.getElementById('imageGrid');
+            grid.innerHTML = '';
+            selectedImages.clear();
+
+            for (let i = 0; i < 9; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell';
+                cell.dataset.index = i;
+
+                const shape = document.createElement('div');
+                shape.className = 'shape';
+
+                const shapeType = shapeTypes[Math.floor(Math.random() * shapeTypes.length)];
+                const color = colors[Math.floor(Math.random() * colors.length)];
+
+                const shapeElement = document.createElement('div');
+                shapeElement.className = `shape-${shapeType}`;
+                shapeElement.style.backgroundColor = color;
+
+                if (shapeType === 'triangle') {
+                    shapeElement.style.borderBottomColor = color;
+                }
+
+                if (shapeType === 'ring') {
+                    shapeElement.style.borderColor = color;
+                }
+
+                shape.appendChild(shapeElement);
+                cell.appendChild(shape);
+
+                cell.addEventListener('click', () => toggleSelection(cell, i));
+                grid.appendChild(cell);
+            }
+        }
+
+        // Toggle image selection
+        function toggleSelection(cell, index) {
+            if (selectedImages.has(index)) {
+                selectedImages.delete(index);
+                cell.classList.remove('selected');
+            } else {
+                selectedImages.add(index);
+                cell.classList.add('selected');
+            }
+        }
+
+        // Verify button hover evasion
+        const verifyButton = document.getElementById('verifyButton');
+        const captchaContainer = document.getElementById('captchaContainer');
+
+        verifyButton.addEventListener('mouseover', (e) => {
+            if (dodgeCount < requiredDodges) {
+                dodgeButton(e);
+            }
+        });
+
+        verifyButton.addEventListener('click', (e) => {
+            if (dodgeCount < requiredDodges) {
+                e.preventDefault();
+                dodgeButton(e);
+            } else {
+                showModal();
+            }
+        });
+
+        function dodgeButton(e) {
+            const containerRect = captchaContainer.getBoundingClientRect();
+            const buttonRect = verifyButton.getBoundingClientRect();
+            
+            // Calculate new position within container
+            const maxX = containerRect.width - buttonRect.width - 20;
+            const maxY = containerRect.height - buttonRect.height - 20;
+            
+            const newX = Math.random() * maxX;
+            const newY = Math.random() * maxY;
+            
+            verifyButton.style.position = 'absolute';
+            verifyButton.style.left = `${newX}px`;
+            verifyButton.style.top = `${newY}px`;
+            verifyButton.style.transition = 'all 0.2s ease';
+            
+            dodgeCount++;
+            
+            if (dodgeCount >= requiredDodges) {
+                verifyButton.style.position = 'relative';
+                verifyButton.style.left = '0';
+                verifyButton.style.top = '0';
+                verifyButton.style.transition = 'all 0.3s ease';
+            }
+        }
+
+        // Modal functionality
+        const modalOverlay = document.getElementById('modalOverlay');
+        const cancelButton = document.getElementById('cancelButton');
+        const submitDefense = document.getElementById('submitDefense');
+        const defenseTextarea = document.getElementById('defenseTextarea');
+        const charCounter = document.getElementById('charCounter');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const errorMessage = document.getElementById('errorMessage');
+
+        function showModal() {
+            // Randomly select an image number to critique
+            const imageNum = Math.floor(Math.random() * 9) + 1;
+            const critiques = [
+                `Interesting choice. Image ${imageNum} is clearly a representation of Post-Modern Joy, not Ennui. Defend your selection in exactly 50 words.`,
+                `Fascinating. Image ${imageNum} appears to embody Nihilistic Optimism rather than Existential Dread. Please justify your selection in precisely 50 words.`,
+                `Curious selection. Image ${imageNum} seems to represent Absurdist Hope, not the Ennui you claim. Defend your choice in exactly 50 words.`,
+                `Intriguing. Image ${imageNum} clearly depicts Transcendent Melancholy, not Existential Dread. Provide a 50-word defense of your selection.`
+            ];
+            
+            document.getElementById('modalMessage').textContent = critiques[Math.floor(Math.random() * critiques.length)];
+            modalOverlay.classList.add('active');
+            defenseTextarea.value = '';
+            updateCharCounter();
+        }
+
+        cancelButton.addEventListener('click', () => {
+            modalOverlay.classList.remove('active');
+        });
+
+        // Character counter
+        defenseTextarea.addEventListener('input', updateCharCounter);
+
+        function updateCharCounter() {
+            const text = defenseTextarea.value.trim();
+            const words = text ? text.split(/\s+/).length : 0;
+            charCounter.textContent = `${words} / 50 words`;
+            
+            charCounter.classList.remove('warning', 'error');
+            if (words > 50) {
+                charCounter.classList.add('error');
+            } else if (words > 45) {
+                charCounter.classList.add('warning');
+            }
+        }
+
+        // Submit defense
+        submitDefense.addEventListener('click', () => {
+            const text = defenseTextarea.value.trim();
+            const words = text ? text.split(/\s+/).length : 0;
+            
+            if (words < 10) {
+                alert('Your defense is too brief. Please provide a more substantial philosophical argument.');
+                return;
+            }
+            
+            modalOverlay.classList.remove('active');
+            showLoading();
+        });
+
+        // Loading and rejection flow
+        function showLoading() {
+            loadingOverlay.classList.add('active');
+            
+            setTimeout(() => {
+                loadingOverlay.classList.remove('active');
+                showRejection();
+            }, 5000);
+        }
+
+        function showRejection() {
+            errorMessage.classList.add('active');
+            
+            // Add screen shake
+            document.body.classList.add('shake');
+            
+            setTimeout(() => {
+                document.body.classList.remove('shake');
+            }, 500);
+            
+            // Hide error and reset after delay
+            setTimeout(() => {
+                errorMessage.classList.remove('active');
+                resetCaptcha();
+            }, 3000);
+        }
+
+        // Reset the entire CAPTCHA
+        function resetCaptcha() {
+            dodgeCount = 0;
+            verifyButton.style.position = 'relative';
+            verifyButton.style.left = '0';
+            verifyButton.style.top = '0';
+            generateGrid();
+        }
+
+        // Initialize
+        generateGrid();
+    </script>
+</body>
+</html>
